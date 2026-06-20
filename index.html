@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tracciato Transformer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0e12;
+    --panel: #11161c;
+    --panel-2: #161c24;
+    --border: #1f2937;
+    --accent: #00e5a0;
+    --accent-soft: rgba(0, 229, 160, 0.10);
+    --accent2: #ffb86b;
+    --text: #e6edf3;
+    --text-dim: #7d8590;
+    --text-faint: #4b5563;
+    --danger: #ff6b6b;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 32px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand h1 {
+    font-family: var(--mono);
+    font-size: 1.05rem;
+    font-weight: 600;
+    margin: 0;
+    letter-spacing: -0.02em;
+  }
+  .brand .tag {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--text-faint);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 6px;
+  }
+
+  .status-dot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--text-dim);
+  }
+  .status-dot .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 0 var(--accent-soft);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%   { box-shadow: 0 0 0 0 rgba(0,229,160,0.5); }
+    70%  { box-shadow: 0 0 0 6px rgba(0,229,160,0); }
+    100% { box-shadow: 0 0 0 0 rgba(0,229,160,0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .status-dot .dot { animation: none; }
+  }
+
+  main {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 40px 20px 80px;
+  }
+
+  /* ---------- Dropzone ---------- */
+  .dropzone {
+    border: 1.5px dashed var(--border);
+    border-radius: 12px;
+    padding: 56px 24px;
+    text-align: center;
+    cursor: pointer;
+    background: var(--panel);
+    transition: border-color .15s, background .15s;
+    position: relative;
+  }
+  .dropzone:hover { border-color: var(--text-faint); }
+  .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
+  .dropzone .glyph { margin-bottom: 16px; }
+  .dropzone .glyph svg { display: block; margin: 0 auto; }
+  .dropzone .main-line {
+    font-family: var(--mono);
+    font-size: 0.95rem;
+    color: var(--text);
+    margin: 0 0 6px;
+  }
+  .dropzone .sub-line {
+    font-size: 0.8rem;
+    color: var(--text-faint);
+    margin: 0;
+  }
+  .dropzone .main-line strong { color: var(--accent); }
+
+  .file-summary {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 14px;
+    padding: 12px 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--text-dim);
+  }
+  .file-summary.show { display: flex; }
+  .file-summary .name { color: var(--text); }
+  .file-summary button {
+    background: none; border: none; color: var(--text-faint);
+    cursor: pointer; font-family: var(--mono); font-size: 0.75rem;
+    text-decoration: underline;
+  }
+  .file-summary button:hover { color: var(--danger); }
+
+  /* ---------- Card ---------- */
+  .card {
+    display: none;
+    margin-top: 28px;
+  }
+  .card.show { display: block; }
+
+  .card-section {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 22px;
+    margin-bottom: 16px;
+  }
+  .card-section h2 {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-faint);
+    margin: 0 0 16px;
+    font-weight: 600;
+  }
+
+  .opts-row { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label {
+    font-size: 0.72rem; color: var(--text-faint); font-family: var(--mono);
+  }
+  .field input[type=text] {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 10px; border-radius: 6px; font-family: var(--mono); font-size: 0.82rem;
+    width: 220px;
+  }
+  .field input[type=text]:focus { outline: none; border-color: var(--accent); }
+
+  .check-field { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; }
+  .check-field label { font-size: 0.8rem; color: var(--text-dim); cursor: pointer; }
+  .switch {
+    position: relative; width: 34px; height: 18px; flex-shrink: 0;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch .slider {
+    position: absolute; inset: 0; background: var(--border); border-radius: 20px;
+    cursor: pointer; transition: background .15s;
+  }
+  .switch .slider::before {
+    content: ''; position: absolute; height: 12px; width: 12px; left: 3px; top: 3px;
+    background: var(--text-dim); border-radius: 50%; transition: transform .15s, background .15s;
+  }
+  .switch input:checked + .slider { background: var(--accent-soft); }
+  .switch input:checked + .slider::before { transform: translateX(16px); background: var(--accent); }
+
+  .toolbar-right { margin-left: auto; display: flex; gap: 8px; }
+
+  /* ---------- Mapping rows (pipeline visual) ---------- */
+  .map-row {
+    display: grid;
+    grid-template-columns: 38px 1fr 130px 1fr;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .map-row:last-child { border-bottom: none; }
+
+  .src-block { min-width: 0; }
+  .src-name {
+    font-family: var(--mono); font-size: 0.85rem; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .type-badge {
+    display: inline-block; margin-top: 3px;
+    font-family: var(--mono); font-size: 0.62rem; letter-spacing: 0.04em;
+    padding: 1px 6px; border-radius: 3px; border: 1px solid var(--border);
+    color: var(--text-faint);
+  }
+  .type-badge[data-type="data"]   { color: var(--accent2); border-color: rgba(255,184,107,0.3); }
+  .type-badge[data-type="numero"] { color: var(--accent);  border-color: rgba(0,229,160,0.3); }
+
+  .pipe { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .wire {
+    flex: 1; height: 2px; min-width: 12px;
+    background-image: repeating-linear-gradient(90deg, var(--accent) 0 6px, transparent 6px 12px);
+    background-size: 24px 2px;
+    animation: flow 1.1s linear infinite;
+    opacity: 0.55;
+  }
+  @keyframes flow { to { background-position: -24px 0; } }
+  @media (prefers-reduced-motion: reduce) { .wire { animation: none; } }
+
+  select.trf {
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+    padding: 6px 8px; border-radius: 6px; font-family: var(--mono); font-size: 0.74rem;
+    cursor: pointer; flex-shrink: 0;
+  }
+  select.trf:focus { outline: none; border-color: var(--accent); }
+
+  input.dst {
+    width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 10px; border-radius: 6px; font-family: var(--mono); font-size: 0.82rem;
+  }
+  input.dst:focus { outline: none; border-color: var(--accent); }
+  input.dst:disabled { opacity: 0.35; }
+
+  .map-row.disabled .src-name, .map-row.disabled .type-badge { opacity: 0.35; }
+  .map-row.disabled .wire { opacity: 0.15; animation: none; }
+
+  /* ---------- Buttons ---------- */
+  button {
+    font-family: var(--mono); cursor: pointer; border-radius: 7px; border: 1px solid var(--border);
+    background: var(--panel-2); color: var(--text-dim); padding: 9px 14px; font-size: 0.78rem;
+    transition: border-color .15s, color .15s;
+  }
+  button:hover { color: var(--text); border-color: var(--text-faint); }
+
+  .btn-primary {
+    background: var(--accent); color: #062a1f; border-color: var(--accent);
+    font-weight: 600; padding: 13px 26px; font-size: 0.85rem;
+  }
+  .btn-primary:hover { background: #1dffc0; border-color: #1dffc0; color: #062a1f; }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .action-row { display: flex; align-items: center; gap: 12px; margin-top: 22px; }
+
+  .status-line {
+    font-family: var(--mono); font-size: 0.8rem; margin-top: 14px; min-height: 1.2em;
+  }
+  .status-line.ok { color: var(--accent); }
+  .status-line.err { color: var(--danger); }
+  .status-line.busy { color: var(--text-dim); }
+
+  footer {
+    text-align: center; color: var(--text-faint); font-size: 0.72rem;
+    font-family: var(--mono); padding: 30px 20px 50px;
+  }
+
+  @media (max-width: 620px) {
+    .map-row { grid-template-columns: 1fr; gap: 6px; }
+    .pipe { padding-left: 38px; }
+    .field input[type=text] { width: 100%; }
+    .opts-row { flex-direction: column; align-items: stretch; gap: 14px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
+      <rect x="2" y="11" width="6" height="6" rx="1.5" stroke="#00e5a0" stroke-width="2"/>
+      <rect x="20" y="11" width="6" height="6" rx="1.5" stroke="#00e5a0" stroke-width="2"/>
+      <line x1="8" y1="14" x2="20" y2="14" stroke="#00e5a0" stroke-width="2" stroke-dasharray="3 3"/>
+    </svg>
+    <h1>Tracciato Transformer</h1>
+    <span class="tag">client-side</span>
+  </div>
+  <div class="status-dot"><span class="dot"></span>pronto</div>
+</header>
+
+<main>
+
+  <div class="dropzone" id="dropzone">
+    <div class="glyph">
+      <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+        <path d="M20 6 V26 M20 6 L13 13 M20 6 L27 13" stroke="#7d8590" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M7 26 V31 a2 2 0 0 0 2 2 H31 a2 2 0 0 0 2-2 V26" stroke="#7d8590" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <p class="main-line">Trascina qui il file <strong>.xlsx</strong> o clicca per selezionarlo</p>
+    <p class="sub-line">Tutto avviene nel browser — nessun file lascia il tuo computer</p>
+    <input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none">
+  </div>
+
+  <div class="file-summary" id="fileSummary">
+    <span><span class="name" id="fileName"></span> · <span id="fileMeta"></span></span>
+    <button id="btnClearFile" type="button">rimuovi</button>
+  </div>
+
+  <div class="card" id="card">
+
+    <div class="card-section">
+      <h2>Impostazioni output</h2>
+      <div class="opts-row">
+        <div class="field" id="sheetSelectWrap" style="display:none">
+          <label>Foglio sorgente</label>
+          <select class="trf" id="sheetSelect"></select>
+        </div>
+        <div class="field">
+          <label>Nome foglio output</label>
+          <input type="text" id="sheetName" value="Tracciato_Output">
+        </div>
+        <div class="field">
+          <label>Nome file output</label>
+          <input type="text" id="outName" value="tracciato_output.xlsx">
+        </div>
+        <div class="check-field">
+          <label class="switch">
+            <input type="checkbox" id="skipEmpty" checked>
+            <span class="slider"></span>
+          </label>
+          <label for="skipEmpty">Salta righe vuote</label>
+        </div>
+        <div class="toolbar-right">
+          <button id="btnAutoDetect" type="button">↻ rileva tipi</button>
+          <button id="btnMirror" type="button">= copia nomi</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-section">
+      <h2>Mappatura colonne</h2>
+      <div id="mapBody"></div>
+    </div>
+
+    <div class="action-row">
+      <button class="btn-primary" id="btnRun">▶ Trasforma e scarica</button>
+      <button id="btnReset" type="button">reset</button>
+    </div>
+    <div class="status-line" id="statusLine"></div>
+  </div>
+
+</main>
+
+<footer>Tracciato Transformer — elaborazione 100% locale nel browser, nessun upload su server</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  const TRANSFORMS = {
+    none:      'Nessuna trasformazione',
+    uppercase: 'MAIUSCOLO',
+    lowercase: 'minuscolo',
+    strip:     'Rimuovi spazi',
+    date_ita:  'Data ITA (gg/mm/aaaa)',
+    date_iso:  'Data ISO (aaaa-mm-gg)',
+    currency:  'Valuta (€ 1.234,56)',
+    int:       'Intero',
+    float2:    'Decimale (2 cifre)',
+    zfill5:    'Pad 5 zeri',
+    zfill10:   'Pad 10 zeri',
+  };
+
+  // ---------------- Transform engine (testato separatamente con Node) ----------------
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function parseFlexibleDate(value) {
+    if (value instanceof Date && !isNaN(value.getTime())) return value;
+    const s = String(value).trim();
+    let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+    m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+    if (m) {
+      let yyyy = +m[3];
+      if (yyyy < 100) yyyy += 2000;
+      return new Date(yyyy, +m[2] - 1, +m[1]); // day-first (ITA)
+    }
+    const d = new Date(s);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function formatDateIta(d) { return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`; }
+  function formatDateIso(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+
+  function parseFlexibleNumber(value) {
+    if (typeof value === 'number') return value;
+    let s = String(value).replace('€', '').trim();
+    if (s === '') return null;
+    if (s.includes(',') && s.includes('.')) {
+      s = s.replace(/\./g, '').replace(',', '.');
+    } else if (s.includes(',')) {
+      s = s.replace(',', '.');
+    }
+    const n = parseFloat(s);
+    return isNaN(n) ? null : n;
+  }
+
+  function formatCurrencyEur(n) {
+    return '€ ' + n.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: true });
+  }
+
+  function applyTransform(value, transform) {
+    if (value === null || value === undefined || value === '') return '';
+    const s = String(value).trim();
+    try {
+      switch (transform) {
+        case 'uppercase': return s.toUpperCase();
+        case 'lowercase': return s.toLowerCase();
+        case 'strip': return s;
+        case 'date_ita': { const d = parseFlexibleDate(value); return d ? formatDateIta(d) : s; }
+        case 'date_iso': { const d = parseFlexibleDate(value); return d ? formatDateIso(d) : s; }
+        case 'currency': { const n = parseFlexibleNumber(value); return n === null ? s : formatCurrencyEur(n); }
+        case 'int': { const n = parseFlexibleNumber(value); return n === null ? s : String(Math.trunc(n)); }
+        case 'float2': { const n = parseFlexibleNumber(value); return n === null ? s : n.toFixed(2).replace('.', ','); }
+        case 'zfill5': return s.padStart(5, '0');
+        case 'zfill10': return s.padStart(10, '0');
+        default: return (value instanceof Date) ? formatDateIta(value) : value;
+      }
+    } catch (e) { return value; }
+  }
+
+  // ---------------- Type detection (per suggerire la trasformazione) ----------------
+  function isDateVal(v) {
+    if (v instanceof Date) return true;
+    const s = String(v).trim();
+    return /^\d{4}-\d{1,2}-\d{1,2}/.test(s) || /^\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}$/.test(s);
+  }
+  function isNumericVal(v) {
+    if (typeof v === 'number') return true;
+    const s = String(v).trim();
+    return /^-?[\d.,]+$/.test(s) && /\d/.test(s);
+  }
+
+  function detectColumn(colName, samples) {
+    if (!samples.length) return { type: 'testo', suggested: 'none' };
+    if (samples.every(isDateVal)) return { type: 'data', suggested: 'date_ita' };
+    if (samples.every(isNumericVal)) {
+      const lower = colName.toLowerCase();
+      if (/importo|prezzo|costo|euro|totale|spesa|fattura|pagamento/.test(lower)) {
+        return { type: 'numero', suggested: 'currency' };
+      }
+      const allInt = samples.every(v => {
+        const n = parseFlexibleNumber(v);
+        return n !== null && Number.isInteger(n);
+      });
+      return { type: 'numero', suggested: allInt ? 'int' : 'float2' };
+    }
+    return { type: 'testo', suggested: 'none' };
+  }
+
+  // ---------------- State ----------------
+  let workbook = null;
+  let currentSheetName = null;
+  let headers = [];
+  let dataRows = []; // array di array, gia' filtrate se skipEmpty
+
+  // ---------------- DOM refs ----------------
+  const dropzone     = document.getElementById('dropzone');
+  const fileInput     = document.getElementById('fileInput');
+  const fileSummary   = document.getElementById('fileSummary');
+  const fileNameEl    = document.getElementById('fileName');
+  const fileMetaEl    = document.getElementById('fileMeta');
+  const card          = document.getElementById('card');
+  const mapBody       = document.getElementById('mapBody');
+  const sheetSelectWrap = document.getElementById('sheetSelectWrap');
+  const sheetSelect   = document.getElementById('sheetSelect');
+  const sheetNameInp  = document.getElementById('sheetName');
+  const outNameInp    = document.getElementById('outName');
+  const skipEmptyChk  = document.getElementById('skipEmpty');
+  const statusLine    = document.getElementById('statusLine');
+  const btnRun        = document.getElementById('btnRun');
+
+  // ---------------- File handling ----------------
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+  dropzone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropzone.classList.remove('dragover');
+    if (e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', e => { if (e.target.files.length) loadFile(e.target.files[0]); });
+
+  document.getElementById('btnClearFile').addEventListener('click', resetAll);
+  document.getElementById('btnReset').addEventListener('click', resetAll);
+  document.getElementById('btnAutoDetect').addEventListener('click', () => loadSheet(currentSheetName, true));
+  document.getElementById('btnMirror').addEventListener('click', mirrorNames);
+  sheetSelect.addEventListener('change', () => loadSheet(sheetSelect.value, false));
+  btnRun.addEventListener('click', runTransform);
+
+  function loadFile(file) {
+    if (!/\.(xlsx|xls)$/i.test(file.name)) {
+      setStatus('Formato non supportato: carica un file .xlsx o .xls', 'err');
+      return;
+    }
+    setStatus('Lettura file...', 'busy');
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        workbook = XLSX.read(e.target.result, { type: 'array', cellDates: true });
+        const sheetNames = workbook.SheetNames;
+
+        sheetSelect.innerHTML = sheetNames.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+        sheetSelectWrap.style.display = sheetNames.length > 1 ? 'flex' : 'none';
+
+        fileNameEl.textContent = file.name;
+        fileSummary.classList.add('show');
+        outNameInp.value = file.name.replace(/\.(xlsx|xls)$/i, '') + '_output.xlsx';
+
+        loadSheet(sheetNames[0], true);
+        card.classList.add('show');
+        setStatus('', '');
+      } catch (err) {
+        setStatus('Impossibile leggere il file: ' + err.message, 'err');
+      }
+    };
+    reader.onerror = () => setStatus('Errore di lettura del file.', 'err');
+    reader.readAsArrayBuffer(file);
+  }
+
+  function loadSheet(sheetName, rebuild) {
+    currentSheetName = sheetName;
+    sheetSelect.value = sheetName;
+    const ws = workbook.Sheets[sheetName];
+    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+
+    headers = (rows[0] || []).map(h => String(h));
+    const rawDataRows = rows.slice(1);
+    dataRows = rawDataRows.filter(r => r.some(c => c !== '' && c !== null && c !== undefined));
+
+    fileMetaEl.textContent = `${dataRows.length} righe · ${headers.length} colonne`;
+
+    if (rebuild) buildMappingRows();
+  }
+
+  function resetAll() {
+    workbook = null; headers = []; dataRows = [];
+    fileInput.value = '';
+    fileSummary.classList.remove('show');
+    card.classList.remove('show');
+    mapBody.innerHTML = '';
+    setStatus('', '');
+  }
+
+  // ---------------- Mapping table ----------------
+  function buildMappingRows() {
+    mapBody.innerHTML = '';
+    headers.forEach((h, idx) => {
+      const samples = dataRows.map(r => r[idx]).filter(v => v !== '' && v !== null && v !== undefined).slice(0, 8);
+      const det = detectColumn(h, samples);
+      mapBody.appendChild(makeMapRow(h, idx, det));
+    });
+  }
+
+  function makeMapRow(srcName, srcIdx, det) {
+    const row = document.createElement('div');
+    row.className = 'map-row';
+    row.dataset.srcidx = srcIdx;
+
+    row.innerHTML = `
+      <label class="switch">
+        <input type="checkbox" class="rowEnabled" checked>
+        <span class="slider"></span>
+      </label>
+      <div class="src-block">
+        <div class="src-name" title="${escapeHtml(srcName)}">${escapeHtml(srcName)}</div>
+        <span class="type-badge" data-type="${det.type}">${det.type}</span>
+      </div>
+      <div class="pipe">
+        <span class="wire"></span>
+        <select class="trf">
+          ${Object.entries(TRANSFORMS).map(([k, v]) => `<option value="${k}" ${k === det.suggested ? 'selected' : ''}>${v}</option>`).join('')}
+        </select>
+        <span class="wire"></span>
+      </div>
+      <input type="text" class="dst" value="${escapeHtml(srcName)}">
+    `;
+
+    const chk = row.querySelector('.rowEnabled');
+    const dst = row.querySelector('.dst');
+    chk.addEventListener('change', () => {
+      row.classList.toggle('disabled', !chk.checked);
+      dst.disabled = !chk.checked;
+    });
+
+    return row;
+  }
+
+  function mirrorNames() {
+    document.querySelectorAll('.map-row').forEach(row => {
+      const srcIdx = +row.dataset.srcidx;
+      row.querySelector('.dst').value = headers[srcIdx];
+    });
+  }
+
+  // ---------------- Run transform ----------------
+  function collectMappings() {
+    const out = [];
+    document.querySelectorAll('.map-row').forEach(row => {
+      const enabled = row.querySelector('.rowEnabled').checked;
+      const dest = row.querySelector('.dst').value.trim();
+      const transform = row.querySelector('.trf').value;
+      const srcIdx = +row.dataset.srcidx;
+      if (enabled && dest) out.push({ srcIdx, dest, transform });
+    });
+    return out;
+  }
+
+  function runTransform() {
+    if (!workbook) { setStatus('Carica prima un file Excel.', 'err'); return; }
+    const mappings = collectMappings();
+    if (!mappings.length) { setStatus('Seleziona almeno una colonna da includere.', 'err'); return; }
+
+    // controlla nomi destinazione duplicati
+    const seen = new Set();
+    for (const m of mappings) {
+      if (seen.has(m.dest)) {
+        setStatus(`Nome colonna destinazione duplicato: "${m.dest}". Rinominane una.`, 'err');
+        return;
+      }
+      seen.add(m.dest);
+    }
+
+    setStatus('Trasformazione in corso...', 'busy');
+    btnRun.disabled = true;
+
+    setTimeout(() => {
+      try {
+        const outRows = dataRows.map(r => {
+          const obj = {};
+          mappings.forEach(m => { obj[m.dest] = applyTransform(r[m.srcIdx], m.transform); });
+          return obj;
+        });
+
+        const destHeader = mappings.map(m => m.dest);
+        const ws = XLSX.utils.json_to_sheet(outRows, { header: destHeader });
+        ws['!cols'] = destHeader.map(d => ({ wch: Math.max(d.length + 4, 14) }));
+
+        const wb = XLSX.utils.book_new();
+        const sheetName = (sheetNameInp.value || 'Output').slice(0, 31);
+        XLSX.utils.book_append_sheet(wb, ws, sheetName);
+
+        const outName = (outNameInp.value || 'tracciato_output.xlsx').trim();
+        XLSX.writeFile(wb, outName.endsWith('.xlsx') ? outName : outName + '.xlsx');
+
+        setStatus(`✔ File generato: ${outRows.length} righe, ${mappings.length} colonne.`, 'ok');
+      } catch (err) {
+        setStatus('Errore durante la trasformazione: ' + err.message, 'err');
+      } finally {
+        btnRun.disabled = false;
+      }
+    }, 30);
+  }
+
+  // ---------------- Utils ----------------
+  function setStatus(msg, cls) {
+    statusLine.textContent = msg;
+    statusLine.className = 'status-line ' + (cls || '');
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  }
+
+})();
+</script>
+
+</body>
+</html>
